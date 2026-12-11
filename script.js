@@ -9,12 +9,12 @@ const vatInput = document.querySelector("#vat-percent");
 const currencySelect = document.querySelector("#currency");
 const draftKey = "smeta5-draft-v1";
 const optionalDraftFieldIds = ["customer-name", "event-date"];
-const draftFieldIds = ["sender", "recipient", "estimate-number", "estimate-date", "discount-percent", "vat-percent", "currency", "comment", ...optionalDraftFieldIds];
+const draftFieldIds = ["sender", "recipient", "estimate-number", "estimate-date", "discount-percent", "vat-percent", "currency", "comment", ...optionalDraftFieldIds.filter((id) => document.getElementById(id))];
 const itemFields = { name: ".item-name", quantity: ".item-quantity", unit: ".item-unit", price: ".item-price" };
 let restoringDraft = true;
 let copyTimer;
 const messengerButton = document.querySelector("#copy-messenger");
-const messengerButtonText = messengerButton.textContent;
+const messengerButtonText = messengerButton?.textContent || "";
 const moneyFormatter = new Intl.NumberFormat("ru-RU", {
   minimumFractionDigits: 0,
   maximumFractionDigits: 0,
@@ -128,7 +128,9 @@ function recalculate() {
   });
 }
 
-const appetizerMenu = [
+// Каталог из menu.pdf: все пять разделов, цены за указанный в меню объём.
+const menuDishes = [
+  // Закуски
   { name: "Брускета с картофельным пюре и беконом", unit: "шт", basePrice: 200 },
   { name: "Брускета с овощами и фетой", unit: "шт", basePrice: 200 },
   { name: "Брускета с паштетом из говядины", unit: "шт", basePrice: 250 },
@@ -156,6 +158,37 @@ const appetizerMenu = [
   { name: "Мини-пирожки духовые с мясом", unit: "шт", basePrice: 300 },
   { name: "Мини-пирожки духовые с картофелем", unit: "шт", basePrice: 200 },
   { name: "Мини-пирожки духовые с капустой", unit: "шт", basePrice: 200 },
+  // Горячие блюда
+  { name: "Мини-стейк из семги со сливочным соусом", unit: "80 грамм", basePrice: 1500 },
+  { name: "Мини-шашлычок из семги", unit: "100 грамм", basePrice: 1500 },
+  { name: "Мини-шашлычок из курицы", unit: "80 грамм", basePrice: 500 },
+  { name: "Мини-шашлычок из индейки", unit: "80 грамм", basePrice: 700 },
+  { name: "Мини-кебаб из говядины", unit: "70 грамм", basePrice: 700 },
+  { name: "Мини-шашлычок овощи-гриль", unit: "110 грамм", basePrice: 500 },
+  { name: "Палочки из филе судака в хлебно-кунжутной панировке с соусом тар-тар", unit: "130 гр/30 гр", basePrice: 2100 },
+  // Гарниры
+  { name: "Рис припущенный", unit: "150 грамм", basePrice: 400 },
+  { name: "Картофель фри", unit: "150 грамм", basePrice: 600 },
+  { name: "Картофельные дольки", unit: "150 грамм", basePrice: 700 },
+  { name: "Овощи-гриль", unit: "150 грамм", basePrice: 600 },
+  // Десерты
+  { name: "Ассорти фруктовое", unit: "1200 грамм", basePrice: 3800 },
+  { name: "Макарун в ассортименте", unit: "шт", basePrice: 450 },
+  { name: "Вупи пай маленький", unit: "40 грамм", basePrice: 200 },
+  { name: "Мини-пирожное в ассортименте", unit: "шт", basePrice: 300 },
+  { name: "Капкейки сливочный", unit: "шт", basePrice: 200 },
+  { name: "Печенье в ассортименте", unit: "350 грамм", basePrice: 1200 },
+  { name: "Булочка с курагой-мини", unit: "шт", basePrice: 150 },
+  { name: "Булочка с творогом-мини", unit: "шт", basePrice: 150 },
+  { name: "Баурсаки", unit: "шт", basePrice: 80 },
+  // Горячие напитки, топинги
+  { name: "Варенье", unit: "70 грамм", basePrice: 400 },
+  { name: "Лимон", unit: "½ шт", basePrice: 400 },
+  { name: "Мед", unit: "50 грамм", basePrice: 400 },
+  { name: "Молоко", unit: "50 мл", basePrice: 250 },
+  { name: "Чай пакетированный Гринфилд", unit: "чашк", basePrice: 200 },
+  { name: "Кофе растворимый", unit: "чашка", basePrice: 300 },
+  { name: "Кофе зерновой", unit: "чашка", basePrice: 500 },
 ];
 const itemUnits = ["шт", "порция"];
 const legacyUnits = ["порц", "180 грамм", "6 шт", "час", "услуга", "гость", "смена", "стол", "рейс"];
@@ -170,12 +203,13 @@ function normalizeMenuText(value) {
 
 function nameWithPortion(name, unit) {
   const portion = `(${unit})`;
-  return ["180 грамм", "6 шт"].includes(unit) && !name.endsWith(portion) ? `${name} ${portion}` : name;
+  return unit !== "шт" && menuDishes.some((dish) => dish.unit === unit) && !name.endsWith(portion)
+    ? `${name} ${portion}` : name;
 }
 
 function findMenuDishes(query) {
   const words = normalizeMenuText(query).split(/\s+/).filter(Boolean);
-  return appetizerMenu.filter((dish) => {
+  return menuDishes.filter((dish) => {
     const text = normalizeMenuText(`${dish.name} ${dish.unit}`);
     return words.every((word) => text.includes(word));
   });
@@ -309,7 +343,7 @@ function addItem(focus = true) {
   row.dataset.basePrice = "0";
   const input = row.querySelector(".item-name");
   const list = row.querySelector(".menu-options");
-  list.id = `appetizers-${++pickerSequence}`;
+  list.id = `menu-${++pickerSequence}`;
   input.setAttribute("aria-controls", list.id);
   items.append(row);
   recalculate();
@@ -362,9 +396,9 @@ items.addEventListener("keydown", (event) => {
       closeMenu();
       return;
     }
-    if (event.key === "Enter" && openPicker && activeMenuIndex >= 0) {
+    if (event.key === "Enter" && openPicker && menuMatches.length && currencySelect.value === "₸") {
       event.preventDefault();
-      if (!event.repeat) chooseMenuDish(activeMenuIndex);
+      if (!event.repeat) chooseMenuDish(activeMenuIndex >= 0 ? activeMenuIndex : 0);
       return;
     }
     if (event.key === "Enter" || event.key === "Tab") closeMenu();
@@ -455,7 +489,7 @@ function restoreDraft() {
 
 function clearCopyFeedback() {
   clearTimeout(copyTimer);
-  messengerButton.textContent = messengerButtonText;
+  if (messengerButton) messengerButton.textContent = messengerButtonText;
   document.querySelector("#copy-status").textContent = "";
   document.querySelector("#manual-copy").hidden = true;
   document.querySelector("#share-text").value = "";
@@ -537,7 +571,7 @@ async function copyEstimate(event) {
     document.querySelector("#copy-status").textContent = "Скопировано ✓";
     if (button === messengerButton) messengerButton.textContent = "Скопировано!";
     copyTimer = setTimeout(() => {
-      messengerButton.textContent = messengerButtonText;
+      if (messengerButton) messengerButton.textContent = messengerButtonText;
       document.querySelector("#copy-status").textContent = "";
     }, 2000);
   } catch {
@@ -550,7 +584,7 @@ async function copyEstimate(event) {
 }
 
 document.querySelector("#copy-whatsapp").addEventListener("click", copyEstimate);
-messengerButton.addEventListener("click", copyEstimate);
+messengerButton?.addEventListener("click", copyEstimate);
 
 document.querySelector("#estimate-date").value = localDate();
 restoreDraft();
