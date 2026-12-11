@@ -39,13 +39,13 @@ function roundAmount(value) {
 
 // Базовая цена хранится отдельно: переключения не накапливают скидку.
 function unitPrice(basePrice, unit) {
-  const price = unit === "порция" ? basePrice * 2 * 0.9 : basePrice;
-  return Number.isFinite(price) ? Number(price.toFixed(2)) : 0;
+  const price = unit === "порц" ? Math.round(basePrice * 2 * 0.9) : basePrice;
+  return Number.isFinite(price) ? price : 0;
 }
 
 function rememberBasePrice(row) {
   const price = readNumber(row.querySelector(".item-price").value);
-  const factor = row.querySelector(".item-unit").value === "порция" ? 1.8 : 1;
+  const factor = row.querySelector(".item-unit").value === "порц" ? 1.8 : 1;
   row.dataset.basePrice = String(price / factor);
 }
 
@@ -112,6 +112,8 @@ function recalculate() {
     const product = quantity * price;
     const amount = roundAmount(product);
     row.querySelector(".line-total").textContent = formatMoney(amount);
+    row.dataset.amount = String(amount);
+    row.querySelector(".portion-benefit").hidden = row.querySelector(".item-unit").value !== "порц";
     total = roundAmount(total + amount);
   }
   const discount = roundAmount(total * (readNumber(discountInput.value) / 100));
@@ -121,8 +123,10 @@ function recalculate() {
   updateSummary("#discount-amount", "#discount-row", discount);
   updateSummary("#discounted-total", "#discounted-row", discountedTotal);
   updateSummary("#vat-amount", "#vat-row", vat);
-  grandTotal.textContent = formatMoney(roundAmount(discountedTotal + vat));
-  updateAmountWords(roundAmount(discountedTotal + vat));
+  const finalAmount = roundAmount(discountedTotal + vat);
+  grandTotal.textContent = formatMoney(finalAmount);
+  grandTotal.dataset.amount = String(finalAmount);
+  updateAmountWords(finalAmount);
   document.querySelectorAll("[data-price-label]").forEach((label) => {
     label.textContent = `Цена за ед., ${currencySelect.value}`;
   });
@@ -190,8 +194,8 @@ const menuDishes = [
   { name: "Кофе растворимый", unit: "чашка", basePrice: 300 },
   { name: "Кофе зерновой", unit: "чашка", basePrice: 500 },
 ];
-const itemUnits = ["шт", "порция"];
-const legacyUnits = ["порц", "180 грамм", "6 шт", "час", "услуга", "гость", "смена", "стол", "рейс"];
+const itemUnits = ["шт", "порц"];
+const legacyUnits = ["порция", "180 грамм", "6 шт", "час", "услуга", "гость", "смена", "стол", "рейс"];
 let openPicker = null;
 let menuMatches = [];
 let activeMenuIndex = -1;
@@ -297,7 +301,6 @@ function chooseMenuDish(index) {
   const input = row.querySelector(".item-name");
   input.value = nameWithPortion(dish.name, dish.unit);
   row.dataset.basePrice = String(dish.basePrice);
-  row.querySelector(".item-unit").value = "шт";
   applyUnitPrice(row);
   const quantity = row.querySelector(".item-quantity");
   if (readNumber(quantity.value) === 0) quantity.value = "1";
@@ -432,7 +435,8 @@ function preparePrint() {
       printValue.setAttribute("aria-hidden", "true");
       field.after(printValue);
     }
-    printValue.textContent = field.value;
+    printValue.textContent = field.matches(".item-unit") ? field.selectedOptions[0].textContent
+      : field.matches(".item-price") ? formatMoney(readNumber(field.value)) : field.value;
   });
 }
 
@@ -448,9 +452,10 @@ function saveDraft() {
   const positions = Array.from(items.rows, (row) => ({
     ...Object.fromEntries(Object.entries(itemFields).map(([key, selector]) => [key, row.querySelector(selector).value])),
     basePrice: row.dataset.basePrice,
+    amount: readNumber(row.dataset.amount || "0"),
   }));
   try {
-    localStorage.setItem(draftKey, JSON.stringify({ version: 1, fields, positions }));
+    localStorage.setItem(draftKey, JSON.stringify({ version: 1, fields, positions, total: readNumber(grandTotal.dataset.amount || "0") }));
     document.querySelector("#draft-status").textContent = "";
   } catch {
     document.querySelector("#draft-status").textContent = "Не удалось сохранить черновик в браузере. Не закрывайте страницу до сохранения PDF или копирования текста.";
@@ -471,14 +476,15 @@ function restoreDraft() {
     for (const position of draft.positions) {
       const row = addItem(false);
       for (const [key, selector] of Object.entries(itemFields)) row.querySelector(selector).value = position[key];
-      row.querySelector(".item-unit").value = position.unit === "порц" ? "порция" : itemUnits.includes(position.unit) ? position.unit : "шт";
+      row.querySelector(".item-unit").value = position.unit === "порция" ? "порц" : itemUnits.includes(position.unit) ? position.unit : "шт";
       row.querySelector(".item-name").value = nameWithPortion(position.name, position.unit);
       if (typeof position.basePrice === "string") {
         row.dataset.basePrice = String(readNumber(position.basePrice));
         applyUnitPrice(row);
       } else {
-        // Старый черновик: сохраняем показанную цену, определяя базу для будущих переключений.
+        // Старый черновик без базы: определяем её из сохранённой цены за единицу.
         rememberBasePrice(row);
+        applyUnitPrice(row);
       }
     }
     return true;
@@ -544,7 +550,7 @@ function buildShareText() {
     const quantity = row.querySelector(".item-quantity").value;
     const price = row.querySelector(".item-price").value;
     if (!name && !quantity.trim() && !price.trim()) continue;
-    const unit = row.querySelector(".item-unit").value;
+    const unit = row.querySelector(".item-unit").selectedOptions[0].textContent;
     const formattedQuantity = quantityFormatter.format(readNumber(quantity)).replace(/[\u00a0\u202f]/g, " ");
     lines.push(`• ${name || "Без наименования"} — ${formattedQuantity} ${unit} × ${formatMoney(readNumber(price))} = ${row.querySelector(".line-total").textContent}`);
   }
